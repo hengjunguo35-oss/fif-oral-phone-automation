@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+work/
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.xml
+*.log
+*.wav
+*.mp3
+*.ab

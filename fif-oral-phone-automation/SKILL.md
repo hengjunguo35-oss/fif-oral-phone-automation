@@ -3,7 +3,7 @@ name: fif-oral-phone-automation
 description: 用 USB ADB 操控安卓手机上的 FiF口语（学生）App 自动完成口语朗读：从当前 UI 取题，生成每条音频，通过电脑扬声器播放、手机麦克风录音，逐题提交并核对评分与上传状态。覆盖整段朗读、情景词汇（中文释义回忆英文）、重点表达（逐条英文）与分角色对话；包含免 ADB 二进制的最小 wire 客户端、跨分辨率 UI 定位、GPT-SoVITS/Windows Zira 合成与上传失败排查。
 whenToUse: 用户要在已授权安卓手机上自动完成 FiF口语 学生版 App 的跟读/朗读练习（如晨读、开学见面、情景词汇、重点表达、情景实战），或复用 FiF 屏幕取题→TTS→扬声器→手机麦克风→评分的流程；排查“提交了但没分数”“没声音”“录音倒计时空转”“音频文件上传失败”时使用。
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   display_name: "FiF口语 · 手机自动朗读"
 ---
 
@@ -14,6 +14,8 @@ metadata:
 **读当前 UI → 取当前题目的真实文本 → 每条单独合成 → 电脑扬声器播放 → 手机麦克风录音 → 点真正可点的波形结束录音 → 看评分并确认“已入库”**。
 
 > 1.1.0（2026-12-25）：修「换题就没声音」（填空版匹配 / 只看可见 `tv_content` / 等 `av_anim` / 换角色 reset `done`，详见 workflow-and-traps §9），新增离线自检 `scripts/selftest_parsing.py`。
+
+> 1.2.0（2026-12-26）：补全 GPT-SoVITS 引擎用法（API 启动、参考音频/文本、`FIF_TTS_*` 环境变量、批量合成脚本 `scripts/gpt_sovits_tts.py`），补充上传失败的 TLS 证书证据（workflow-and-traps §6）。
 
 > 只操作拥有者明确授权的账号和任务。FiF 的教师任务详情写有“请认真独立完成，否则将按作弊处理”，是否继续以用户明确授权为准。不要处理登录密码、支付或验证码。
 
@@ -131,13 +133,59 @@ powershell -NoProfile -File scripts\zira_tts.ps1 -TextJson texts.json -OutDir ..
 
 `zira_tts.ps1` 输出 16 kHz 单声道 WAV，命名 `<Prefix>_01.wav`…。对 `hands-on` 可写 `hands on`；每条加句号/正常标点。`fif_roleplay` 的 `make_turn_audio` 已支持 16k 与 32k 两种采样率，因此无需统一音频格式。
 
-### GPT-SoVITS（用户指定声音时）
+### GPT-SoVITS（用户指定音色时）
 
-- 本地 API：`runtime\python.exe -I api_v2.py -a 127.0.0.1 -p 9880`，在 TTS 项目根目录启动。默认 `tts_client.py` 使用 `127.0.0.1:9880/tts`。
-- 可用环境变量覆盖：`FIF_TTS_ROOT`、`FIF_TTS_REF_AUDIO`、`FIF_TTS_REF_TEXT`、`FIF_TTS_URL`。脚本不内置模型路径、参考音频或参考文字，请按自己的 GPT-SoVITS 目录设置这些环境变量。
-- 调 `tts_client.synthesize(text, wav, speed_factor=0.92, text_split_method="cut0")`。实测 32k mono、约 1–4 秒/句。整段拼接：`fif_runner.synthesize_passage(sentences, out_dir)`。
-- **已知短板**：中文口音模型对孤立单音节词不稳。`dorm` 被拒（19）、`craft` 被拒（42），Whisper 也听成 “Do it / Croft”。不要把 `is_rejected=true` 当作自己流程失败；换 Zira/母语 TTS 或改练别的词。
-- 不要硬套“全部用 GPT-SoVITS”。按用户最新授权，新任务可直接用 Windows Zira；若用户要求指定音色，保留 Zira 作为不及格词的备选。
+适用：用户明确要某个 GPT-SoVITS 音色（例如指定某个中/英文音色或想换音色对比）。模型、参考音频和参考文本**不在 skill 里**，全部由 `FIF_TTS_*` 环境变量传入。
+
+**1. 启动本地 API**（在 GPT-SoVITS 项目根目录）。权重与版本在 `GPT_SoVITS/configs/tts_infer.yaml` 的 `custom:` 段配置，例如：
+
+```yaml
+custom:
+  version: v2ProPlus
+  t2s_weights_path: GPT_weights_v2ProPlus/<你的模型>.ckpt
+  vits_weights_path: SoVITS_weights_v2ProPlus/<你的模型>.pth
+  device: cuda
+```
+
+```powershell
+cd <GPT-SoVITS 根目录>
+.\runtime\python.exe -I api_v2.py -a 127.0.0.1 -p 9880
+# 看到 “Uvicorn running on http://127.0.0.1:9880” 即就绪
+```
+
+先确认端口没被占用（`Test-NetConnection 127.0.0.1 -Port 9880`）。模型加载 + 首次合成较慢（实测首次约 25 秒），之后每句约 0.7–3 秒。
+
+**2. 设置参考音频 / 参考文本**（环境变量必须在 `import tts_client` 之前设好）：
+
+```powershell
+$env:FIF_TTS_URL       = "http://127.0.0.1:9880/tts"
+$env:FIF_TTS_ROOT      = "<GPT-SoVITS 根目录>"
+$env:FIF_TTS_REF_AUDIO = "<GPT-SoVITS 根目录>\logs\<音色名>\5-wav32k\<参考片段>.wav"
+$env:FIF_TTS_REF_TEXT  = "<这段参考音频对应的文字>"
+```
+
+- 参考音频从 `logs\<音色名>\5-wav32k\` 里挑 3–10 秒的干净片段（文件名形如 `xxx.wav_0000120000_0000160000.wav`）。
+- `FIF_TTS_REF_TEXT` 必须与参考音频实际内容一致。`tts_client.synthesize` 默认 `text_lang="en"`、`prompt_lang="zh"`；若参考音频是英文，传 `prompt_lang="en"`。
+- 这几个值在 `tts_client` 导入时读成模块全局变量：**同一个 Python 进程 `import` 之后再改环境变量无效**，要换参考请新开进程（或直接改 `tts_client.REF_AUDIO` / `tts_client.REF_TEXT`）。
+- `FIF_TTS_ROOT` 只决定默认参考路径；真正用的是 `FIF_TTS_REF_AUDIO`。
+
+**3. 合成**（在 skill 的 `scripts` 目录）：
+
+```powershell
+# 单句试一下（成功会打印 32k mono WAV 的信息）
+python -c "import tts_client; tts_client.synthesize('Sorry I am late.', r'out\test.wav', speed_factor=0.92, text_split_method='cut0'); print(tts_client.wav_info(r'out\test.wav'))"
+
+# 按 collect 得到的 _<tag>_content.json 批量合成 → <out_dir>\sent_01.wav ...
+python gpt_sovits_tts.py _<tag>_content.json <out_dir> --prefix sent --speed 0.92
+```
+
+`gpt_sovits_tts.py` 按 JSON 字符串数组逐条调用 `tts_client.synthesize`（默认 `speed_factor=0.92`、`text_split_method="cut0"`、`text_lang="en"`、`prompt_lang="zh"`），已存在的 wav 会跳过（`--redo` 重做）。可以临时用命令行参数覆盖参考和 API：`--ref-audio`、`--ref-text`、`--url`、`--lang`、`--prompt-lang`。合成结果直接当 `audio_paths` 传给 `fif_sequential.run_sequential` / `fif_roleplay.run_dialogue_all` / `fif_runner.run_read_challenge`，用法与 Zira 完全一样。整段拼接：`fif_runner.synthesize_passage(sentences, out_dir)`。
+
+**4. 实测表现与短板（2026-12-25~26）**
+
+- 同一个 13 句对话：Zira 79 分；GPT-SoVITS（v2ProPlus 中文音色，speed_factor=0.92）只有 **51**（发音 35 / 流利度 66 / 完整度 83）→ 低于 60。此前同引擎也拿到过整段 91、13 句对话 70，**评分波动很大**。
+- 中文口音模型对英文孤立单词尤其不稳：`dorm` 19、`craft` 42 且 `is_rejected=true`，Whisper 也听成 “Do it / Croft”。不要把 `is_rejected=true` 当作自己流程失败。
+- 所以：只有用户明确指定音色时才用 GPT-SoVITS；目标 ≥60 时优先 Zira；GPT 不及格可换回 Zira 或调语速/文本。**换音色并不能解决上传失败**（与讯飞“机读检测”无关，见 §5、§6）。
 
 默认 Windows 扬声器（实测 Realtek）播放即可；一次只播放一条，等 `winsound.PlaySound` 返回后再等待尾音。手机麦克风在近场可以录到，后台音量当时约 0.82；不需要改系统音量。`pycaw` / `sounddevice` 仅是环境探测用，本 skill 的运行不依赖它们。
 
@@ -164,7 +212,7 @@ powershell -NoProfile -File scripts\zira_tts.ps1 -TextJson texts.json -OutDir ..
 | 词识别成 “Do it / Croft”/`is_rejected=true` | TTS 口音；换 Zira（母语英语）或调整文本/语速。 |
 | 换题/新开一关后“没声音”、停在录音倒计时空等 | 不是音量：新题型文本没匹配上，驱动在 `WAIT_RECORDING_TARGET` 空等。见 workflow-and-traps §9。已修：填空版匹配、只读可见 `tv_content`、等 `av_anim`、交换角色重置 `done`；也检查 `definitions` 是否为空或有全半角差异。 |
 | `device '...' not found` | USB 掉线；停脚本、让用户重插并确认；不要死循环。 |
-| `音频文件上传失败` | 见 field notes：`oss-upload.kyxl.fifedu.com` 已 NXDOMAIN，旧 IP `49.7.22.25` 返回 404 NoSuchBucket。服务端问题，本地成绩不入库。 |
+| `音频文件上传失败` | 服务端问题：`oss-upload.kyxl.fifedu.com` NXDOMAIN；把域名指回旧 IP `49.7.22.25`（OSS 仍返回 403 AccessDenied）后，App 报 `SSLPeerUnverifiedException: Hostname ... not verified`，证书 CN=`cn-beijing.oss.aliyuncs.com`，SAN 不含该域名 → 自定义域名 + 证书失效。换音色、改 DNS、重录都无用，本地成绩不入库。详见 workflow-and-traps §6。 |
 | WiFi 在多个 SSID 间跳 | 等用户固定网络；测试机 B 曾弹 “当前WLAN不可上网，是否继续”；稳定后再开挑战。 |
 | uiautomator dump “Broken pipe” | 偶发；`get_xml()` 会删除旧 XML 后重试。恢复后仍可用。 |
 | 上一轮后台脚本还在跑 | 先看 job_list / 停止；用同一台手机不要并行两个 driver。 |
@@ -177,6 +225,7 @@ powershell -NoProfile -File scripts\zira_tts.ps1 -TextJson texts.json -OutDir ..
 - `scripts/fif_sequential.py` — 逐词/逐短语 driver（支持 definitions 或 英文 items）。
 - `scripts/fif_roleplay.py` — 对话/情景实战 driver（整句 + 填空版；内容匹配，换角色重置 done，可传 translations）。
 - `scripts/tts_client.py` — GPT-SoVITS API v2 客户端（环境变量可配）。
+- `scripts/gpt_sovits_tts.py` — GPT-SoVITS 批量合成 CLI（读 `_<tag>_content.json` → `sent_XX.wav`；`--ref-audio`/`--ref-text` 可覆盖环境变量）。
 - `scripts/zira_tts.ps1` — Windows 自带英文 Zira 批量合成。
 - `scripts/selftest_parsing.py` — 离线自检（可见性过滤、av_anim 就绪、cloze 匹配、中文提示兜底）。
 

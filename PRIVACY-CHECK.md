@@ -1,14 +1,14 @@
 # 脱敏与隐私检查记录
 
-检查日期：2026-12-25
+检查日期：2026-12-25（2026-12-26 随 v1.2.0 复检）
 
 检查对象：本仓库工作树（不含 `.git`）与 `fif-oral-phone-automation-skill.zip`。
 
 ## 包信息
 
-- ZIP 文件数：13（只有 `fif-oral-phone-automation/` 技能目录）
-- ZIP 大小：45,123 字节
-- ZIP SHA-256：`f1d40e9bf5a17ffc5502203331f017d1bdd12c37505adeb8528682e9be51ca55`
+- ZIP 文件数：14（只有 `fif-oral-phone-automation/` 技能目录；v1.2.0 新增 `scripts/gpt_sovits_tts.py`）
+- ZIP 大小：50,600 字节
+- ZIP SHA-256：`bbf699d7e8f49812b59a19c38e1c5c7c6067eee66ef4b8d986c5f8a9ba961dac`
 - ZIP 根目录：`fif-oral-phone-automation/`
 - 仓库内容：`README.md`、`LICENSE`、`PRIVACY-CHECK.md`、`fif-oral-phone-automation/`、`fif-oral-phone-automation-skill.zip`
 

@@ -122,6 +122,8 @@ GPT-SoVITS 中文音色在整段/多词句上表现不错，但单词题中：
 
 因此用 Windows `System.Speech` 的 `Microsoft Zira Desktop` 做英文词最稳；`zira_tts.ps1`可直接从 JSON 数组批量合成。一次性语音评测的 `read_word/read_sentence` 评分是 0–5，界面 `tv_aiScore` 约等于 `avg(total_score)*20`；总评 53 就是这么算出来的。结果 XML 在手机 `/sdcard/Android/data/com.fifedu.tsdx/files/download/result/0.xml...`，每个 `<rec_paper>` 下一个 `read_word` 或 `read_chapter`。要看 `is_rejected`、`except_info`、`total_score`。
 
+2026-12-26：用 GPT-SoVITS v2ProPlus 中文音色重录一整关 13 句对话，总评 **51**（发音 35 / 流利度 66 / 完整度 83）未过；同题 Zira 79 分。该音色的英文发音分波动很大（此前也拿过对话 70、整段 91），不是“换音色就一定好”。GPT-SoVITS 的完整用法（启动 API、参考音频/文本、`gpt_sovits_tts.py`）见 SKILL.md §4。
+
 ## 6. 上传失败的确认与日志
 
 结果页出现 `tv_report_status=音频文件上传失败` 时：
@@ -131,8 +133,13 @@ GPT-SoVITS 中文音色在整段/多词句上表现不错，但单词题中：
 3. 按返回会弹 `报告上传中，确定要退出？`。点“上传”重试仍黑字 `音频文件上传失败`；点“退出”回 UnitLevelList，**该关没有分数**。
 4. `adb logcat -d --pid $(pidof com.fifedu.tsdx)` 里看到：
    - `java.net.UnknownHostException: Unable to resolve host "oss-upload.kyxl.fifedu.com": No address associated with hostname`
-5. 从电脑/阿里公共DNS（223.5.5.5 / DoH dns.alidns.com）查该域名：NXDOMAIN；查询历史 IP `49.7.22.25`（chinaz等）仍 TCP 443 在线，但带 SNI/Host `oss-upload.kyxl.fifedu.com` 返回 404、`NoSuchBucket`。说明是旧 OSS 桶/域名被下线，不是手机DNS或手机网络。普通 `ping www.fifedu.com` 通不代表上传域可用。
-6. 先停止重试，向用户如实报告“应用服务端上传域失效，分数未入库”；不要伪称已过。其它不依赖该上传链路的关可继续，但也要逐次验证列表分数。
+5. 从电脑/阿里公共DNS（223.5.5.5）、1.1.1.1、114.114.114.114 查该域名都是 NXDOMAIN；`kyxl.fifedu.com` 本身正常（60.205.83.77）。手机上 `ping oss-upload.kyxl.fifedu.com` 也 unknown host。普通 `ping www.fifedu.com` 通不代表上传域可用。
+6. **2026-12-25 深夜复测：TLS 层也坏了。** 把手机 Wi-Fi 临时改静态 IP、DNS1 指到电脑上的本地 DNS 代理，把这个域名答成历史 OSS IP `49.7.22.25`（该 IP 的 OSS 仍返回 403 `AccessDenied`，`HostId: oss-upload.kyxl.fifedu.com`，桶还在；早前 404 `NoSuchBucket` 的旧记录不适用了），并开关 Wi-Fi 清掉 DNS 负缓存后：App 不再报 UnknownHost，而是
+   - `javax.net.ssl.SSLPeerUnverifiedException: Hostname oss-upload.kyxl.fifedu.com not verified`
+   - 服务器证书 DN: `CN=cn-beijing.oss.aliyuncs.com`，SAN 是 `cn-beijing.oss.aliyuncs.com`、`*.cn-beijing.oss-console.aliyuncs.com` 等阿里云域名，**不含** `oss-upload.kyxl.fifedu.com`。
+   → 除了 DNS 记录，**这个自定义域名的 HTTPS 证书绑定也没了/不匹配**。改 DNS 只能把错误推进到证书校验，仍然传不上去；这是 FiF 平台侧配置失效。**换语音引擎也没用**：2026-12-25/26 用 GPT-SoVITS 重新朗读，照样 `音频文件上传失败`。不要把它误判成“讯飞检测到机读”。
+   - 这个静态 DNS 的改法只用于取证，**用完要恢复 DHCP**；不要当解法去折腾 DNS。
+7. 先停止重试，向用户如实报告“应用服务端上传域失效，分数未入库”；不要伪称已过。其它不依赖该上传链路的关可继续，但也要逐次验证列表分数。
 
 ## 7. 设备与权限细节
 

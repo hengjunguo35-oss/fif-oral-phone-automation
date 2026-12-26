@@ -1,4 +1,27 @@
-"""Small client for the locally running GPT-SoVITS api_v2 server."""
+"""Small client for the locally running GPT-SoVITS api_v2 server.
+
+Start the server from the GPT-SoVITS project root (the ``custom:`` section
+of GPT_SoVITS/configs/tts_infer.yaml selects the voice/weights):
+
+    .\\runtime\\python.exe -I api_v2.py -a 127.0.0.1 -p 9880
+
+Set these environment variables *before importing this module* -- they are
+read at import time:
+
+    FIF_TTS_URL         API endpoint (default http://127.0.0.1:9880/tts)
+    FIF_TTS_ROOT        GPT-SoVITS project root (only used for the default ref path)
+    FIF_TTS_REF_AUDIO   a 3-10 s reference clip from logs/<voice>/5-wav32k/
+    FIF_TTS_REF_TEXT    the text spoken in that reference clip
+
+Example:
+    import tts_client
+    tts_client.synthesize("Sorry I am late.", "out.wav", speed_factor=0.92)
+
+For a whole content JSON use the batch CLI ``gpt_sovits_tts.py``.
+The module-level values above may also be overridden directly after import
+(tts_client.REF_AUDIO = Path(...), tts_client.REF_TEXT = "...",
+tts_client.API_URL = "...").
+"""
 
 from __future__ import annotations
 

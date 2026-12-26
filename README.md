@@ -12,6 +12,7 @@
 - **角色对话**：先读完一个角色的全部台词，再读另一个角色；绝不拼成一段
 - **填空版情景实战**：`It was wonderful! I ____ ____(…)。` 这类挖空句也能匹配
 - 核对 `tv_report_status`：只有「报告上传成功」且分数 ≥60 才算过关
+- **两种 TTS 音色**：Windows 自带 Zira（默认），或你本机的 GPT-SoVITS 模型（`FIF_TTS_*` 环境变量配置，见 SKILL.md §4）
 
 ## 仓库内容
 
@@ -28,7 +29,7 @@
 - 电脑上 ADB server 已在 `127.0.0.1:5037` 运行（脚本自带最小 ADB wire 客户端，不依赖 PATH 上的 adb.exe）
 - Windows 电脑 + Python 3.9+
 - 英文 TTS：Windows 自带 `Microsoft Zira Desktop`（`zira_tts.ps1`）
-- 可选：本地 GPT-SoVITS（通过 `FIF_TTS_*` 环境变量配置自己的模型/参考音频）
+- 可选：本地 GPT-SoVITS（`api_v2.py` 起在 `127.0.0.1:9880`；用 `FIF_TTS_*` 环境变量配置自己的模型/参考音频/参考文本；批量为 `scripts/gpt_sovits_tts.py`。完整步骤见 [`SKILL.md` §4「GPT-SoVITS（用户指定音色时）」](./fif-oral-phone-automation/SKILL.md)）
 
 ## 安装到 DeepSeek Harness
 
@@ -65,6 +66,8 @@ python selftest_parsing.py                   # 离线自检
 - 上传出错（`音频文件上传失败`）是服务端问题，重试“提交/上传”无效。
 
 ## 版本
+
+**v1.2.0（2026-12-26）**：补全 GPT-SoVITS 引擎用法 —— API 启动、`FIF_TTS_*` 参考音频/文本、`scripts/gpt_sovits_tts.py` 批量合成 CLI；补充上传失败的 TLS 证书证据（域名 NXDOMAIN → 旧 OSS IP 上的证书不匹配，换音色无用）。见 SKILL.md §4、references/workflow-and-traps.md §6。
 
 **v1.1.0（2026-12-25）**：修复“换题就没声音”——填空版情景实战匹配、只看可见 `tv_content`、等 `av_anim` 就绪、换角色重置 `done`、不再写死角色顺序；新增离线自检 `scripts/selftest_parsing.py`。详见 [`references/workflow-and-traps.md` §9](./fif-oral-phone-automation/references/workflow-and-traps.md)。
 

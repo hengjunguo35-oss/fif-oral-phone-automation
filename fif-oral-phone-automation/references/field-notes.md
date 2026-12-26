@@ -40,7 +40,8 @@ Caused by: android.system.GaiException: android_getaddrinfo failed: EAI_NODATA
 
 - `oss-upload.kyxl.fifedu.com` 用 223.5.5.5 / 阿里 DoH 查询：Status=3 NXDOMAIN。
 - chinaz 历史查询：旧服务器 IP 49.7.22.25（AliyunOSS，公共信息）。
-- curl `--resolve oss-upload.kyxl.fifedu.com:443:49.7.22.25` → HTTP 404，NoSuchBucket。
+- curl `--resolve oss-upload.kyxl.fifedu.com:443:49.7.22.25` → 曾记录 HTTP 404 NoSuchBucket；2026-12-25 复测同一 IP 返回 403 AccessDenied（`HostId: oss-upload.kyxl.fifedu.com`，`Anonymous access is forbidden`）→ 桶还在。
+- 把域名指回该 IP 后 App 的报错变成 `javax.net.ssl.SSLPeerUnverifiedException: Hostname oss-upload.kyxl.fifedu.com not verified`；证书 DN `CN=cn-beijing.oss.aliyuncs.com`，SAN 为阿里云域名、不含 `oss-upload.kyxl.fifedu.com` → 自定义域名证书绑定失效。
 - 换 DNS / 换网络不是万能解，这是应用上传桶下线。
 - 不同时段/关卡也曾显示“报告上传成功”，说明上报链路可能不同；只认**页面状态与课程列表**。
 
@@ -49,6 +50,13 @@ Caused by: android.system.GaiException: android_getaddrinfo failed: EAI_NODATA
 - 又完成了 20 次挑战，题面都显示「挑战成功!」，但每一份都“音频文件上传失败”，回到列表没有分数、任务总进度不变。上传域名仍 NXDOMAIN。
 - 修掉“换题就没声音”的根因（workflow-and-traps §9）。
 - 新增 `scripts/selftest_parsing.py` 离线自检。
+
+## 2026-12-26 早续（skill 1.2.0）
+
+- 重试「提交/上传」、重新朗读都仍然 `音频文件上传失败`，`oss-upload.kyxl.fifedu.com` 依旧 NXDOMAIN。
+- 按用户要求改用 GPT-SoVITS v2ProPlus（中文音色）把同一关 13 句重新逐句朗读：51 分（发音 35 / 流利度 66 / 完整度 83），仍 `音频文件上传失败`。→ 换上非 Zira 的声音也失败，**“讯飞检测到机读所以不让上传”的猜想不成立**。
+- 上传故障深入取证：DNS 指回旧 IP 49.7.22.25 后报 SSLPeerUnverifiedException（证书是 `cn-beijing.oss.aliyuncs.com`，SAN 不含 upload 域名）→ 自定义域名 + 证书一起失效。详见 workflow-and-traps §6。
+- 文档补全 GPT-SoVITS 用法：SKILL.md §4 + 新增 `scripts/gpt_sovits_tts.py` 批量合成 CLI。
 
 ## 本地运行产物
 
